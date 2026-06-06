@@ -1,3 +1,6 @@
+/**
+ * Recommendation interface representing a tailored coping strategy.
+ */
 export interface Recommendation {
   id: string;
   trigger: string;
@@ -5,7 +8,9 @@ export interface Recommendation {
   category: string;
 }
 
-// Pure database of coping tips mapping trigger IDs to recommendations
+/**
+ * Pure database of coping tips mapping trigger IDs to recommendations.
+ */
 export const STRESSOR_RECOMMENDATIONS: Record<string, Omit<Recommendation, "id" | "trigger">> = {
   "backlog": {
     category: "Study Strategy",
@@ -35,6 +40,7 @@ export const STRESSOR_RECOMMENDATIONS: Record<string, Omit<Recommendation, "id" 
 
 /**
  * Pure utility function to get recommendations based on selected trigger IDs.
+ * 
  * @param triggers List of trigger/stressor IDs (e.g., ['backlog', 'sleep-deprivation'])
  * @returns Array of tailored Recommendations
  */
@@ -59,6 +65,7 @@ export function getRecommendations(triggers: string[]): Recommendation[] {
 /**
  * Cleans and sanitizes user text inputs to prevent Cross-Site Scripting (XSS) scripts.
  * Escapes HTML characters and strips dangerous tag names.
+ * 
  * @param input Raw user input string
  * @returns Sanitized safe string
  */
@@ -86,6 +93,7 @@ export function sanitizeInput(input: string): string {
 
 /**
  * Mock-AI service simulating server/API response delays.
+ * 
  * @param triggers List of trigger/stressor IDs
  * @returns Promise resolving to a list of Recommendations after a delay
  */

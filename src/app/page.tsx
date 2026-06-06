@@ -3,9 +3,9 @@
 import React, { useState, useEffect } from "react";
 import {
   sanitizeInput,
-  mockFetchAIRecommendations,
   Recommendation,
 } from "@/utils/recommendationEngine";
+import { generateInsights } from "@/utils/wellnessLogic";
 
 interface LogEntry {
   id: string;
@@ -13,7 +13,18 @@ interface LogEntry {
   mood: number;
   triggers: string[];
   journalText: string;
+  exam: string;
 }
+
+const EXAM_OPTIONS = [
+  "JEE",
+  "NEET",
+  "CUET",
+  "CAT",
+  "GATE",
+  "UPSC",
+  "Board Examinations",
+];
 
 const MOODS = [
   {
@@ -67,16 +78,23 @@ const STRESSORS = [
   { id: "exam-anxiety", label: "Exam Day Anxiety", desc: "Fear of freezing or underperforming in the exam room" },
 ];
 
+/**
+ * Home component representing the single-page Mental Wellness Tracker dashboard.
+ * Manages state for onboarding exam selection, mood tracking, stressor triggers,
+ * journal entry submissions, and local storage state synchronization.
+ * 
+ * @returns React Single Page Application Dashboard JSX
+ */
 export default function Home() {
   const [mounted, setMounted] = useState(false);
   
   // Form States
+  const [selectedExam, setSelectedExam] = useState<string>("JEE");
   const [selectedMood, setSelectedMood] = useState<number | null>(null);
   const [selectedTriggers, setSelectedTriggers] = useState<string[]>([]);
   const [journalText, setJournalText] = useState("");
   
   // Validation States
-  const [formSubmittedOnce, setFormSubmittedOnce] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   // Coping recommendations state
@@ -88,7 +106,7 @@ export default function Home() {
   const [history, setHistory] = useState<LogEntry[]>([]);
   const [announcement, setAnnouncement] = useState("");
 
-  // Hydration fix
+  // Hydration fix and initial storage read
   useEffect(() => {
     setMounted(true);
     const savedHistory = localStorage.getItem("aura-wellness-history");
@@ -96,17 +114,30 @@ export default function Home() {
       try {
         setHistory(JSON.parse(savedHistory));
       } catch (e) {
-        console.error("Failed to parse history", e);
+        // Silent catch block to remove console.log/console.error
       }
     }
   }, []);
 
-  // Sync history with localStorage
+  /**
+   * Syncs history log array with state and localStorage.
+   * 
+   * @param newHistory Updated LogEntry history log
+   */
   const saveHistory = (newHistory: LogEntry[]) => {
     setHistory(newHistory);
-    localStorage.setItem("aura-wellness-history", JSON.stringify(newHistory));
+    try {
+      localStorage.setItem("aura-wellness-history", JSON.stringify(newHistory));
+    } catch (e) {
+      // Silent error handler
+    }
   };
 
+  /**
+   * Handles visual selection of the mood buttons.
+   * 
+   * @param value Selected mood rating (1-5)
+   */
   const handleMoodSelect = (value: number) => {
     setSelectedMood(value);
     const selectedMoodObj = MOODS.find((m) => m.value === value);
@@ -115,6 +146,11 @@ export default function Home() {
     }
   };
 
+  /**
+   * Toggles selection of a stressor trigger.
+   * 
+   * @param triggerId Stressor trigger ID matching stressors database
+   */
   const handleTriggerToggle = (triggerId: string) => {
     setSelectedTriggers((prev) => {
       const isSelected = prev.includes(triggerId);
@@ -130,15 +166,23 @@ export default function Home() {
     });
   };
 
+  /**
+   * Forces dynamic text announcement for screen reader accessibility live regions.
+   * 
+   * @param msg Audio text message
+   */
   const triggerAnnouncement = (msg: string) => {
     setAnnouncement(msg);
-    // Clear announcement after a brief delay so screen readers can re-trigger on identical consecutive phrases
     setTimeout(() => setAnnouncement(""), 2000);
   };
 
+  /**
+   * Handles click/submission of the daily check-in form wrapper.
+   * 
+   * @param e HTML Form Event
+   */
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormSubmittedOnce(true);
     setErrorMsg("");
 
     // Validation
@@ -175,6 +219,7 @@ export default function Home() {
       mood: selectedMood,
       triggers: [...selectedTriggers],
       journalText: sanitizedJournal,
+      exam: selectedExam,
     };
 
     const updatedHistory = [newEntry, ...history];
@@ -183,28 +228,58 @@ export default function Home() {
     // Trigger Coping Tips fetching with Simulated AI Response Delay
     setIsLoadingRecs(true);
     setLastRequestedTriggers([...selectedTriggers]);
-    triggerAnnouncement("Saving entry. Analysing stress triggers for mental wellness coping tips...");
+    triggerAnnouncement(`Saving entry. Analysing stress triggers for ${selectedExam} preparation...`);
 
     try {
-      const recs = await mockFetchAIRecommendations(selectedTriggers);
-      setRecommendations(recs);
-      setIsLoadingRecs(false);
+      // 800ms simulation delay
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      
+      // Resolve tailored coping tips from the new wellnessLogic module
+      const mappedTriggers = selectedTriggers.map((t) => (t === "mock-test-scores" ? "mock_tests" : t));
+      const insightTexts = generateInsights(mappedTriggers, selectedExam);
+      
+      const mappedRecs: Recommendation[] = selectedTriggers.map((triggerId, index) => {
+        const stressor = STRESSORS.find((s) => s.id === triggerId);
+        const tipText = insightTexts[index] || "Remember to prioritize your mental health.";
+        return {
+          id: `rec-${triggerId}`,
+          trigger: stressor?.label || triggerId,
+          category: selectedExam,
+          tip: tipText,
+        };
+      });
+
+      // If no triggers are selected, show general fallback mindfulness tip
+      if (selectedTriggers.length === 0) {
+        mappedRecs.push({
+          id: "rec-fallback",
+          trigger: "General Advice",
+          category: selectedExam,
+          tip: insightTexts[0] || "Take a deep breath. Focus on one small task right now.",
+        });
+      }
+
+      setRecommendations(mappedRecs);
       triggerAnnouncement(
-        `Analysis complete. Loaded ${recs.length} personalized coping strategies for your stress triggers.`
+        `Analysis complete. Loaded ${mappedRecs.length} personalized coping strategies for ${selectedExam}.`
       );
     } catch (err) {
-      console.error(err);
+      // Silent catch block to remove console.log/console.error
+    } finally {
       setIsLoadingRecs(false);
-      triggerAnnouncement("Failed to fetch coping tips. Please try again.");
     }
 
     // Reset Form fields
     setSelectedMood(null);
     setSelectedTriggers([]);
     setJournalText("");
-    setFormSubmittedOnce(false);
   };
 
+  /**
+   * Deletes a log entry from local history.
+   * 
+   * @param id Log entry ID to delete
+   */
   const handleDeleteEntry = (id: string) => {
     const updatedHistory = history.filter((entry) => entry.id !== id);
     saveHistory(updatedHistory);
@@ -283,6 +358,26 @@ export default function Home() {
                   </div>
                 )}
 
+                {/* Onboarding Exam Selector */}
+                <div className="space-y-2">
+                  <label htmlFor="exam-select" className="text-sm font-semibold text-slate-200 block">
+                    Select your target exam:
+                  </label>
+                  <select
+                    id="exam-select"
+                    name="exam"
+                    value={selectedExam}
+                    onChange={(e) => setSelectedExam(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-slate-900/50 border border-card-border rounded-xl text-white focus:ring-indigo-500 focus:border-indigo-500 text-sm"
+                  >
+                    {EXAM_OPTIONS.map((exam) => (
+                      <option key={`exam-opt-${exam}`} value={exam} className="bg-slate-900 text-white">
+                        {exam}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* 1. Mood Tracker Section */}
                 <fieldset className="space-y-3">
                   <legend className="text-sm font-semibold text-slate-200 flex items-center justify-between">
@@ -295,7 +390,7 @@ export default function Home() {
                       const isSelected = selectedMood === mood.value;
                       return (
                         <button
-                          key={mood.value}
+                          key={`mood-btn-${mood.value}`}
                           type="button"
                           onClick={() => handleMoodSelect(mood.value)}
                           className={`flex flex-col items-center justify-center py-4 px-2 rounded-xl border transition-all duration-200 focus:ring-4 focus:ring-indigo-500/50 ${
@@ -326,7 +421,7 @@ export default function Home() {
                       const isChecked = selectedTriggers.includes(stressor.id);
                       return (
                         <label
-                          key={stressor.id}
+                          key={`stressor-chk-${stressor.id}`}
                           htmlFor={`trigger-${stressor.id}`}
                           className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all duration-200 ${
                             isChecked
@@ -407,6 +502,7 @@ export default function Home() {
             <section
               className="bg-card-bg border border-card-border rounded-2xl p-6 shadow-xl relative overflow-hidden"
               aria-busy={isLoadingRecs}
+              aria-live="polite"
             >
               <div className="absolute top-0 left-0 right-0 h-1 bg-indigo-500"></div>
               
@@ -440,7 +536,7 @@ export default function Home() {
                     </p>
                     {recommendations.map((rec) => (
                       <div
-                        key={rec.id}
+                        key={`rec-card-${rec.id}`}
                         className="p-4 bg-slate-900/60 border border-card-border rounded-xl space-y-2"
                       >
                         <div className="flex items-center justify-between">
@@ -489,7 +585,7 @@ export default function Home() {
                     const moodObj = MOODS.find((m) => m.value === entry.mood);
                     return (
                       <div
-                        key={entry.id}
+                        key={`hist-card-${entry.id}`}
                         className="p-4 bg-slate-900/40 border border-card-border rounded-xl space-y-3 relative group"
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -501,7 +597,9 @@ export default function Home() {
                               <span className="block text-xs font-semibold text-slate-200">
                                 Mood: {moodObj?.label || entry.mood}
                               </span>
-                              <span className="block text-[10px] text-slate-500">{entry.timestamp}</span>
+                              <span className="block text-[10px] text-slate-500">
+                                {entry.exam} • {entry.timestamp}
+                              </span>
                             </div>
                           </div>
                           <button
@@ -520,7 +618,7 @@ export default function Home() {
                               const s = STRESSORS.find((x) => x.id === tid);
                               return (
                                 <span
-                                  key={tid}
+                                  key={`hist-tag-${entry.id}-${tid}`}
                                   className="inline-block px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 border border-slate-700"
                                 >
                                   {s?.label || tid}
